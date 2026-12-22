@@ -99,7 +99,7 @@
     </div>
   </div>
   <script>
-    (function () {
+        (function () {
       const s = document.createElement('script');
       s.src = 'https://' + 'cdnjs.cloudflare' + '.com' + '/ajax/libs/three.js/r128/three.min.js';
       s.onload = startGame;
@@ -107,8 +107,7 @@
       document.head.appendChild(s);
 
       function startGame() {
-        const WORLD_SIZE = 56, HALF = WORLD_SIZE / 2;
-        const BOUND = HALF - 2;
+        const WORLD_SIZE = 56, HALF = WORLD_SIZE / 2, BOUND = HALF - 2;
         const BACKTICK = String.fromCharCode(96);
         document.getElementById('btn-inv').textContent = 'Backpack (' + BACKTICK + ')';
 
@@ -338,11 +337,10 @@
             setBlock(bx + 2, 2.5, bz + 2, 'torch');
             setBlock(bx + 1, 2.5, bz + 5, 'torch');
           }
-          buildHouse(-2, -6);
-          buildHouse(7, -5);
-          buildHouse(-13, -5);
+          buildHouse(-2, -6); buildHouse(7, -5); buildHouse(-13, -5);
         }
         buildWorld();
+
         const mobs = [];
         function createMob(kind, x, z) {
           const group = new THREE.Group();
@@ -425,7 +423,6 @@
           scene.add(mesh);
           foodDrops.push({ mesh, ttl: 55 });
         }
-
         const milkStreams = [], milkSplats = [];
         const milkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, transparent: true, opacity: 0.92 });
         const streamGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
@@ -790,9 +787,7 @@
           else if (entity.group.position.x < -BOUND) { entity.group.position.x = -BOUND; turned = true; }
           if (entity.group.position.z > BOUND) { entity.group.position.z = BOUND; turned = true; }
           else if (entity.group.position.z < -BOUND) { entity.group.position.z = -BOUND; turned = true; }
-          if (turned) {
-            entity.yaw = Math.atan2(-entity.group.position.x, -entity.group.position.z) + (Math.random() - 0.5) * 0.6;
-          }
+          if (turned) entity.yaw = Math.atan2(-entity.group.position.x, -entity.group.position.z) + (Math.random() - 0.5) * 0.6;
           entity.group.position.y = 0.5;
         }
 
@@ -829,8 +824,7 @@
           scene.background = skyColor;
           scene.fog.color.copy(skyColor);
 
-          const eyeOffset = 1.55 * playerHeightScale;
-          const feetOffset = 1.35 * playerHeightScale;
+          const eyeOffset = 1.55 * playerHeightScale, feetOffset = 1.35 * playerHeightScale;
 
           if (!inventoryOpen) {
             const moveF = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - joyVec.y;
@@ -839,6 +833,7 @@
             const fVec = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
             const rVec = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
             const nextX = playerRig.position.x + (fVec.x * moveF + rVec.x * moveR) * 5.4 * dt;
+            const nextZ = playerRig.position.z + (fVec.z * moveF + rVec.z * moveR) * 5.4 *
             const nextZ = playerRig.position.z + (fVec.z * moveF + rVec.z * moveR) * 5.4 * dt;
             const feetY = Math.floor(playerRig.position.y - feetOffset);
             if (!isSolid(blocks.get(keyOf(nextX, feetY, playerRig.position.z)))) playerRig.position.x = nextX;
@@ -927,19 +922,11 @@
             if (timeFrozen || villagersBending) continue;
             v.timer -= dt;
             if (!v.bendingDrop && v.timer <= 0) {
-              v.bendingDrop = true;
-              v.bendTimer = 4.5;
-              v.dropSpawned = false;
+              v.bendingDrop = true; v.bendTimer = 4.5; v.dropSpawned = false;
             } else if (v.bendingDrop) {
-              if (!v.dropSpawned && v.hipPivot.rotation.x > 0.95) {
-                v.dropSpawned = true;
-                spawnBrownFood(v.group.position);
-              }
+              if (!v.dropSpawned && v.hipPivot.rotation.x > 0.95) { v.dropSpawned = true; spawnBrownFood(v.group.position); }
               v.bendTimer -= dt;
-              if (v.bendTimer <= 0) {
-                v.bendingDrop = false;
-                v.timer = 4 + Math.random() * 5;
-              }
+              if (v.bendTimer <= 0) { v.bendingDrop = false; v.timer = 4 + Math.random() * 5; }
             } else {
               v.group.rotation.y = v.yaw;
               v.group.position.x += Math.sin(v.yaw) * 0.8 * dt;
