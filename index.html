@@ -814,8 +814,8 @@
           const sunAngle = timeOfDay * Math.PI * 2;
           sunLight.position.set(Math.cos(sunAngle) * 32, Math.sin(sunAngle) * 32, 16);
           const sunHeight = Math.sin(sunAngle), dayFactor = Math.max(0.18, sunHeight);
-          sunLight.intensity = dayFactor * 1.35;
-          hemiLight.intensity = 0.35 + dayFactor * 0.65;
+          sunLight.intensity = dayFactor * 0.65;
+          hemiLight.intensity = 0.22 + dayFactor * 0.32;
 
           const skyColor = new THREE.Color();
           if (sunHeight > 0.25) { skyColor.setHSL(0.57, 0.72, 0.64); phasePill.textContent = 'Day'; }
@@ -833,7 +833,7 @@
             const fVec = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
             const rVec = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
             const nextX = playerRig.position.x + (fVec.x * moveF + rVec.x * moveR) * 5.4 * dt;
-            const nextZ = playerRig.position.z + (fVec.z * moveF + rVec.z * moveR) * 5.4 *
+            const nextX = playerRig.position.x + (fVec.x * moveF + rVec.x * moveR) * 5.4 * dt;
             const nextZ = playerRig.position.z + (fVec.z * moveF + rVec.z * moveR) * 5.4 * dt;
             const feetY = Math.floor(playerRig.position.y - feetOffset);
             if (!isSolid(blocks.get(keyOf(nextX, feetY, playerRig.position.z)))) playerRig.position.x = nextX;
@@ -959,7 +959,6 @@
           renderer.render(scene, camera);
         }
         requestAnimationFrame(animate);
-
         window.addEventListener('resize', () => {
           camera.aspect = window.innerWidth / window.innerHeight;
           camera.updateProjectionMatrix();
