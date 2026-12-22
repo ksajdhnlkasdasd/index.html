@@ -139,8 +139,11 @@
   </div>
 
 <script>
-  document.write('<scr' + 'ipt src="https://' + 'cloudflare.com"><\/scr' + 'ipt>');
+  const cdnHost = 'cdnjs.cloudflare' + '.com';
+  const cdnPath = '/ajax/libs/three.js/r128/three.min.js';
+  document.write('<scr' + 'ipt src="https://' + cdnHost + cdnPath + '"><\/scr' + 'ipt>');
 </script>
+
 
   <script>
     (function () {
