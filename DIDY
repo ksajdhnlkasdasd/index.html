@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Voxel Sandbox</title>
+  <style>
+    * { box-sizing: border-box; touch-action: none; user-select: none; -webkit-user-select: none; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1020; font-family: system-ui, -apple-system, sans-serif; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+    body.cursor-hidden, body.cursor-hidden canvas { cursor: none; }
+
+    #hud { position: fixed; inset: 0; pointer-events: none; }
+    #reticle {
+      position: fixed; left: 50%; top: 50%; width: 18px; height: 18px;
+      transform: translate(-50%, -50%); pointer-events: none;
+    }
+    #reticle::before, #reticle::after {
+      content: ""; position: absolute; background: rgba(255,255,255,0.9); box-shadow: 0 0 2px #000;
+    }
+    #reticle::before { left: 8px; top: 0; width: 2px; height: 18px; }
+    #reticle::after { top: 8px; left: 0; width: 18px; height: 2px; }
+
+    #top-bar {
+      position: fixed; top: 10px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      pointer-events: none; flex-wrap: wrap;
+    }
+    .pill {
+      background: rgba(15, 20, 32, 0.8); color: #f4f7fb; padding: 5px 9px;
+      border-radius: 8px; font-size: 11px; border: 1px solid rgba(255,255,255,0.16);
+    }
+    .top-btn {
+      pointer-events: auto; cursor: pointer; background: rgba(30, 42, 68, 0.9);
+      color: #ffd166; font-weight: 700; border: 1px solid rgba(255, 209, 102, 0.45);
+    }
+    .top-btn:hover { background: rgba(255, 209, 102, 0.22); }
+
+    #hotbar {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 5px; background: rgba(15,20,32,0.82); padding: 6px;
+      border-radius: 10px; pointer-events: auto; border: 1px solid rgba(255,255,255,0.2);
+      max-width: 96vw; overflow-x: auto;
+    }
+    .slot {
+      min-width: 56px; height: 46px; padding: 4px 6px; border-radius: 7px;
+      background: rgba(255,255,255,0.08); color: #fff; border: 2px solid transparent;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 600; cursor: pointer; position: relative;
+    }
+    .slot.active { border-color: #ffd166; background: rgba(255,209,102,0.25); }
+    .slot.selected-swap { border-color: #06d6a0; background: rgba(6,214,160,0.28); }
+    .slot-key { position: absolute; top: 2px; left: 4px; font-size: 9px; opacity: 0.7; }
+
+    #joystick-zone {
+      position: fixed; left: 18px; bottom: 76px; width: 120px; height: 120px;
+      border-radius: 50%; background: rgba(255,255,255,0.12);
+      border: 2px solid rgba(255,255,255,0.28); pointer-events: auto;
+    }
+    #joystick-knob {
+      position: absolute; left: 38px; top: 38px; width: 42px; height: 42px;
+      border-radius: 50%; background: rgba(255,255,255,0.72);
+    }
+
+    #actions {
+      position: fixed; right: 14px; bottom: 76px;
+      display: grid; grid-template-columns: repeat(2, 76px); gap: 6px;
+      pointer-events: auto;
+    }
+    .btn {
+      height: 42px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(20, 28, 44, 0.84); color: #fff; font-weight: 700; font-size: 11px;
+      cursor: pointer;
+    }
+    .btn:active, .btn.active { background: rgba(255, 209, 102, 0.35); border-color: #ffd166; }
+
+    #inventory-modal {
+      position: fixed; inset: 0; background: rgba(8, 12, 22, 0.84);
+      display: none; align-items: center; justify-content: center;
+      pointer-events: auto; z-index: 20;
+    }
+    #inventory-modal.open { display: flex; }
+    .inv-panel {
+      background: #161f33; border: 1px solid rgba(255,255,255,0.22); border-radius: 14px;
+      padding: 18px; width: min(640px, 92vw); color: #fff;
+    }
+    .inv-panel h3 { margin: 0 0 6px; font-size: 16px; }
+    .inv-panel p { margin: 0 0 14px; font-size: 12px; color: #b8c4d9; }
+    .inv-section-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #9fb0cc; margin: 10px 0 6px; }
+    .inv-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .inv-grid-10 { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
+
+    #toast {
+      position: fixed; top: 52px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.82); color: #fff; padding: 6px 14px; border-radius: 999px;
+      font-size: 12px; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 30;
+    }
+  </style>
+</head>
+<body tabindex="0">
+  <div id="hud">
+    <div id="top-bar">
+      <div class="pill" id="status-pill">Day · Hunger 20</div>
+      <div class="pill" id="controls-pill">L: Lock | ` : Inv | Q: Break | E: Place/Eat | P: Pet | M: Milk | F: Freeze | B: Bend</div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="pill top-btn" id="btn-lock">Lock Cursor (L)</button>
+        <button class="pill top-btn" id="btn-popout">Full Tab (True Lock)</button>
+        <div class="pill" id="target-pill">Loading 3D...</div>
+      </div>
+    </div>
+    <div id="toast"></div>
+    <div id="reticle"></div>
+
+    <div id="joystick-zone"><div id="joystick-knob"></div></div>
+
+    <div id="actions">
+      <button class="btn" id="btn-jump">Jump</button>
+      <button class="btn" id="btn-interact">Use</button>
+      <button class="btn" id="btn-break">Break (Q)</button>
+      <button class="btn" id="btn-place">Place/Eat (E)</button>
+      <button class="btn" id="btn-pet">"pet"</button>
+      <button class="btn" id="btn-milk">Milk (M)</button>
+      <button class="btn" id="btn-freeze">Freeze (F)</button>
+      <button class="btn" id="btn-bend">Bend (B)</button>
+    </div>
+
+    <div id="hotbar"></div>
+
+    <div id="inventory-modal">
+      <div class="inv-panel">
+        <h3>Inventory &amp; Toolbar (` or Esc to close)</h3>
+        <p>Click any slot to select it, then click another slot in either section to swap items between your inventory and toolbar.</p>
+        <div class="inv-section-label">Backpack Storage (15 Slots)</div>
+        <div class="inv-grid" id="backpack-grid"></div>
+        <div class="inv-section-label">Active Toolbar (Keys 1 - 0)</div>
+        <div class="inv-grid-10" id="modal-hotbar-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cloudflare.com"></script>
+  <script>
+    (function () {
+      const targetPill = document.getElementById('target-pill');
+      if (!window.THREE) {
+        targetPill.textContent = '3D Engine Failed to Load';
+        return;
+      }
+
+      const WORLD_SIZE = 28;
+      const HALF = WORLD_SIZE / 2;
+
+      const ITEM_DEFS = {
+        grass:  { color: 0x559e43, label: 'Grass', isBlock: true },
+        dirt:   { color: 0x7c5536, label: 'Dirt', isBlock: true },
+        brick:  { color: 0xa64638, label: 'Brick', isBlock: true },
+        wood:   { color: 0x6f4a2e, label: 'Wood', isBlock: true },
+        leaves: { color: 0x3b7a38, label: 'Leaves', isBlock: true },
+        glass:  { color: 0x9fd8ff, label: 'Glass', isBlock: true, transparent: true, opacity: 0.45 },
+        water:  { color: 0x2b78c5, label: 'Water', isBlock: true, transparent: true, opacity: 0.65 },
+        torch:  { color: 0xffb703, label: 'Torch', isBlock: true },
+        food:   { color: 0x6b3e26, label: 'Brown Bar', isBlock: false }
+      };
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x8ec5fc, 0.022);
+
+      const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 140);
+      const playerRig = new THREE.Group();
+      playerRig.position.set(0, 4, 10);
+      playerRig.add(camera);
+      scene.add(playerRig);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.domElement.tabIndex = 0;
+      document.body.insertBefore(renderer.domElement, document.getElementById('hud'));
+
+      // Lighting & Day/Night cycle
+      const hemiLight = new THREE.HemisphereLight(0xbbe1ff, 0x4d4336, 0.9);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfff4d6, 1.3);
+      sunLight.position.set(18, 28, 12);
+      sunLight.castShadow = true;
+      scene.add(sunLight);
+
+      const keyOf = (x, y, z) => `${Math.round(x)},${Math.round(y)},${Math.round(z)}`;
+      const isSolid = (type) => type && type !== 'water' && type !== 'torch';
+
+      const torchLights = [];
+      function addTorchLight(pos) {
+        if (torchLights.length >= 8) return;
+        const light = new THREE.PointLight(0xffa630, 3.2, 11, 1.6);
+        light.position.copy(pos).add(new THREE.Vector3(0, 0.3, 0));
+        scene.add(light);
+        torchLights.push({ key: keyOf(pos.x, pos.y, pos.z), light });
+      }
+      function removeTorchLight(x, y, z) {
+        const k = keyOf(x, y, z);
+        const idx = torchLights.findIndex(t => t.key === k);
+        if (idx !== -1) {
+          scene.remove(torchLights[idx].light);
+          torchLights.splice(idx, 1);
+        }
+      }
+
+      // Single centered third arm ONLY:
+      // Extended far behind the camera so petting strokes never expose the back end,
+      // with no held blocks attached.
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xe0ac8b, roughness: 0.75 });
+      const pinkHandMat = new THREE.MeshStandardMaterial({ color: 0xff85b3, roughness: 0.65 });
+
+      const thirdArmBasePos = new THREE.Vector3(0, -0.52, -0.42);
+      const thirdArmGroup = new THREE.Group();
+      thirdArmGroup.position.copy(thirdArmBasePos);
+      thirdArmGroup.rotation.set(0.15, 0, 0);
+
+      const armShaft = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 1.95), skinMat);
+      armShaft.position.set(0, 0, 0.225);
+
+      const pinkHand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.24), pinkHandMat);
+      pinkHand.position.set(0, 0, -0.84);
+
+      const handTip = new THREE.Object3D();
+      handTip.position.set(0, 0, -0.96);
+
+      thirdArmGroup.add(armShaft, pinkHand, handTip);
+      camera.add(thirdArmGroup);
+
+      // World storage
+      const blocks = new Map();
+      const blockMeshes = new Map();
+      const doors = [];
+      const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+      const torchGeo = new THREE.BoxGeometry(0.22, 0.65, 0.22);
+
+      function setBlock(x, y, z, type) {
+        x = Math.round(x); y = Math.round(y); z = Math.round(z);
+        const k = keyOf(x, y, z);
+        if (blockMeshes.has(k)) {
+          scene.remove(blockMeshes.get(k));
+          blockMeshes.delete(k);
+        }
+        if (type === 'torch') removeTorchLight(x, y, z);
+        if (!type) {
+          blocks.delete(k);
+          return;
+        }
+        blocks.set(k, type);
+        const cfg = ITEM_DEFS[type];
+        const mat = new THREE.MeshStandardMaterial({
+          color: cfg.color,
+          roughness: type === 'glass' ? 0.15 : 0.85,
+          transparent: !!cfg.transparent,
+          opacity: cfg.opacity !== undefined ? cfg.opacity : 1,
+          emissive: type === 'torch' ? 0xff7b00 : 0x000000,
+          emissiveIntensity: type === 'torch' ? 1.1 : 0
+        });
+        const mesh = new THREE.Mesh(type === 'torch' ? torchGeo : boxGeo, mat);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = type !== 'glass' && type !== 'water';
+        mesh.receiveShadow = true;
+        mesh.userData = { blockKey: k, x, y, z, type };
+        scene.add(mesh);
+        blockMeshes.set(k, mesh);
+        if (type === 'torch') addTorchLight(new THREE.Vector3(x, y, z));
+      }
+
+      function createDoor(x, y, z) {
+        const pivot = new THREE.Group();
+        pivot.position.set(x, y + 0.5, z);
+        const panel = new THREE.Mesh(
+          new THREE.BoxGeometry(0.92, 1.95, 0.18),
+          new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.8 })
+        );
+        panel.position.set(0, 0.45, 0);
+        panel.userData = { isDoor: true, pivot, open: false };
+        pivot.add(panel);
+        scene.add(pivot);
+        doors.push(pivot);
+      }
+
+      function buildWorld() {
+        for (let x = -HALF; x < HALF; x++) {
+          for (let z = -HALF; z < HALF; z++) {
+            const h = Math.round(Math.sin(x * 0.18) * Math.cos(z * 0.18) * 1.4);
+            for (let y = -2; y <= h; y++) {
+              const type = y === h ? (h < 0 ? 'water' : 'grass') : 'dirt';
+              setBlock(x, y, z, type);
+            }
+            if (h < 0) setBlock(x, 0, z, 'water');
+          }
+        }
+
+        const treeCoords = [[-7, 1, -6], [8, 1, -8], [-9, 1, 7], [10, 1, 5]];
+        for (const [tx, ty, tz] of treeCoords) {
+          for (let i = 0; i < 4; i++) setBlock(tx, ty + i, tz, 'wood');
+          for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = 3; dy <= 5; dy++) {
+              for (let dz = -1; dz <= 1; dz++) {
+                if (Math.abs(dx) + Math.abs(dz) < 3) setBlock(tx + dx, ty + dy, tz + dz, 'leaves');
+              }
+            }
+          }
+        }
+
+        function buildHouse(bx, bz) {
+          for (let x = 0; x < 5; x++) {
+            for (let z = 0; z < 5; z++) {
+              setBlock(bx + x, 0, bz + z, 'brick');
+              for (let y = 1; y <= 3; y++) {
+                const edge = x === 0 || x === 4 || z === 0 || z === 4;
+                if (!edge) continue;
+                if (z === 4 && x === 2 && y <= 2) continue;
+                if (y === 2 && ((x === 0 && z === 2) || (x === 4 && z === 2))) {
+                  setBlock(bx + x, y, bz + z, 'glass');
+                } else {
+                  setBlock(bx + x, y, bz + z, 'brick');
+                }
+              }
+              setBlock(bx + x, 4, bz + z, 'brick');
+            }
+          }
+          createDoor(bx + 2, 0.5, bz + 4);
+          setBlock(bx + 2, 2.5, bz + 2, 'torch');
+        }
+        buildHouse(-5, -4);
+        buildHouse(4, -3);
+      }
+      buildWorld();
+
+      // Passive animals only (cows, pigs, sheep)
+      const mobs = [];
+      function createMob(kind, x, z) {
+        const colors = { cow: 0x3b2f2f, pig: 0xf4a7b9, sheep: 0xf0f0ec };
+        const group = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(0.85, 0.65, 1.25),
+          new THREE.MeshStandardMaterial({ color: colors[kind], roughness: 0.85 })
+        );
+        body.position.y = 0.65;
+        const head = new THREE.Mesh(
+          new THREE.BoxGeometry(0.55, 0.52, 0.55),
+          new THREE.MeshStandardMaterial({ color: colors[kind], roughness: 0.85 })
+        );
+        head.position.set(0, 0.82, 0.78);
+        group.add(body, head);
+        group.traverse(o => { o.userData.mobId = mobs.length; o.castShadow = true; });
+        group.position.set(x, 1.5, z);
+        scene.add(group);
+        mobs.push({
+          kind, group, yaw: Math.random() * Math.PI * 2,
+          moveTimer: 1 + Math.random() * 2, frozen: false, milkTimer: 0
+        });
+      }
+      for (let i = 0; i < 4; i++) createMob('cow', -3 + i * 2.5, 4 + (i % 2) * 2);
+      for (let i = 0; i < 4; i++) createMob('pig', -6 + i * 2, -9);
+      for (let i = 0; i < 4; i++) createMob('sheep', 6 + (i % 2) * 2, 2 + i * 1.8);
+
+      // Female-only villagers
+      const villagers = [];
+      const foodDrops = [];
+      function createFemaleVillager(x, z) {
+        const root = new THREE.Group();
+        const legMat = new THREE.MeshStandardMaterial({ color: 0x4a3b5c, roughness: 0.85 });
+        const dressMat = new THREE.MeshStandardMaterial({ color: 0xb55d8b, roughness: 0.8 });
+        const headMat = new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.8 });
+        const hairMat = new THREE.MeshStandardMaterial({ color: 0x4b2e1e, roughness: 0.85 });
+
+        const legs = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.65, 0.36), legMat);
+        legs.position.y = 0.325;
+        root.add(legs);
+
+        const hipPivot = new THREE.Group();
+        hipPivot.position.set(0, 0.65, 0);
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.75, 0.38), dressMat);
+        torso.position.y = 0.375;
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), headMat);
+        head.position.y = 0.98;
+
+        const hair = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.52, 0.5), hairMat);
+        hair.position.set(0, 1.0, -0.04);
+
+        const leftArmV = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), headMat);
+        leftArmV.position.set(-0.38, 0.42, 0);
+
+        const rightArmV = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), headMat);
+        rightArmV.position.set(0.38, 0.42, 0);
+
+        hipPivot.add(torso, head, hair, leftArmV, rightArmV);
+        root.add(hipPivot);
+
+        root.traverse(o => { o.userData.villagerIndex = villagers.length; o.castShadow = true; });
+        root.position.set(x, 1.5, z);
+        scene.add(root);
+
+        villagers.push({
+          group: root,
+          hipPivot,
+          leftArmV,
+          rightArmV,
+          yaw: Math.random() * Math.PI * 2,
+          timer: 2 + Math.random() * 3,
+          sitting: false,
+          sitTimer: 0,
+          dropSpawned: false
+        });
+      }
+      createFemaleVillager(0, 1);
+      createFemaleVillager(2, 1);
+      createFemaleVillager(6, 3);
+      createFemaleVillager(-2, 2);
+
+      function spawnBrownFood(pos) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.45, 0.16, 0.28),
+          new THREE.MeshStandardMaterial({ color: 0x6b3e26, roughness: 0.7 })
+        );
+        mesh.position.copy(pos).add(new THREE.Vector3(0, 0.14, 0));
+        scene.add(mesh);
+        foodDrops.push({ mesh, ttl: 55 });
+      }
+
+      // Continuous Milk Stream Particles + Fading Surface Splatters
+      const milkStreams = [];
+      const milkSplats = [];
+      const milkMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, roughness: 0.2, transparent: true, opacity: 0.92
+      });
+      const streamGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+      const splatGeo = new THREE.BoxGeometry(0.55, 0.08, 0.55);
+
+      function spawnMilkSplat(pos, normal) {
+        const n = normal ? normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
+        if (milkSplats.length > 90) {
+          const old = milkSplats.shift();
+          scene.remove(old.mesh);
+        }
+        const mesh = new THREE.Mesh(splatGeo, milkMat.clone());
+        mesh.position.copy(pos).addScaledVector(n, 0.04);
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
+        mesh.quaternion.copy(q);
+        scene.add(mesh);
+        milkSplats.push({ mesh, age: 0, maxAge: 10 });
+      }
+
+      function emitMilkDropFromHandTip() {
+        camera.updateMatrixWorld(true);
+        const origin = new THREE.Vector3();
+        handTip.getWorldPosition(origin);
+
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+        const spread = new THREE.Vector3(
+          (Math.random() - 0.5) * 0.045,
+          (Math.random() - 0.5) * 0.045,
+          (Math.random() - 0.5) * 0.045
+        );
+        const velocity = forward.add(spread).normalize().multiplyScalar(14.5);
+
+        const mesh = new THREE.Mesh(streamGeo, milkMat);
+        mesh.position.copy(origin);
+        scene.add(mesh);
+        milkStreams.push({ mesh, vel: velocity, age: 0 });
+      }
+
+      // 10-slot Toolbar + 15-slot Backpack Inventory
+      const toolbarSlots = [
+        { type: 'grass', count: 24 },
+        { type: 'dirt', count: 24 },
+        { type: 'brick', count: 32 },
+        { type: 'wood', count: 20 },
+        { type: 'leaves', count: 16 },
+        { type: 'glass', count: 16 },
+        { type: 'water', count: 10 },
+        { type: 'torch', count: 12 },
+        { type: 'food', count: 4 },
+        null
+      ];
+      const backpackSlots = Array.from({ length: 15 }, (_, i) => {
+        if (i === 0) return { type: 'brick', count: 32 };
+        if (i === 1) return { type: 'food', count: 5 };
+        return null;
+      });
+
+      let selectedToolbarIdx = 0;
+      let hunger = 20;
+      let inventoryOpen = false;
+      let pendingSwap = null;
+
+      function addItemToStorage(type, amount = 1) {
+        for (const s of toolbarSlots) {
+          if (s && s.type === type) { s.count += amount; renderInventoryUI(); return; }
+        }
+        for (const s of backpackSlots) {
+          if (s && s.type === type) { s.count += amount; renderInventoryUI(); return; }
+        }
+        const emptyTb = toolbarSlots.findIndex(s => s === null);
+        if (emptyTb !== -1) { toolbarSlots[emptyTb] = { type, count: amount }; renderInventoryUI(); return; }
+        const emptyBp = backpackSlots.findIndex(s => s === null);
+        if (emptyBp !== -1) { backpackSlots[emptyBp] = { type, count: amount }; renderInventoryUI(); }
+      }
+
+      const hotbarEl = document.getElementById('hotbar');
+      const backpackGridEl = document.getElementById('backpack-grid');
+      const modalHotbarGridEl = document.getElementById('modal-hotbar-grid');
+      const invModalEl = document.getElementById('inventory-modal');
+
+      function handleSlotSwapClick(area, index) {
+        if (!pendingSwap) {
+          pendingSwap = { area, index };
+          renderInventoryUI();
+          return;
+        }
+        const srcArr = pendingSwap.area === 'toolbar' ? toolbarSlots : backpackSlots;
+        const dstArr = area === 'toolbar' ? toolbarSlots : backpackSlots;
+        const temp = srcArr[pendingSwap.index];
+        srcArr[pendingSwap.index] = dstArr[index];
+        dstArr[index] = temp;
+        pendingSwap = null;
+        renderInventoryUI();
+      }
+
+      function renderInventoryUI() {
+        hotbarEl.innerHTML = '';
+        toolbarSlots.forEach((slot, idx) => {
+          const keyLabel = idx === 9 ? '0' : String(idx + 1);
+          const el = document.createElement('div');
+          el.className = 'slot' + (idx === selectedToolbarIdx ? ' active' : '');
+          const name = slot ? ITEM_DEFS[slot.type].label : 'Empty';
+          const count = slot ? slot.count : '';
+          el.innerHTML = `<span class="slot-key">${keyLabel}</span><span>${name}</span><span>${count}</span>`;
+          el.onclick = () => { selectedToolbarIdx = idx; renderInventoryUI(); };
+          hotbarEl.appendChild(el);
+        });
+
+        backpackGridEl.innerHTML = '';
+        backpackSlots.forEach((slot, idx) => {
+          const el = document.createElement('div');
+          const isSwapSel = pendingSwap && pendingSwap.area === 'backpack' && pendingSwap.index === idx;
+          el.className = 'slot' + (isSwapSel ? ' selected-swap' : '');
+          el.innerHTML = slot
+            ? `<span>${ITEM_DEFS[slot.type].label}</span><span>${slot.count}</span>`
+            : `<span>Empty</span>`;
+          el.onclick = () => handleSlotSwapClick('backpack', idx);
+          backpackGridEl.appendChild(el);
+        });
+
+        modalHotbarGridEl.innerHTML = '';
+        toolbarSlots.forEach((slot, idx) => {
+          const keyLabel = idx === 9 ? '0' : String(idx + 1);
+          const el = document.createElement('div');
+          const isSwapSel = pendingSwap && pendingSwap.area === 'toolbar' && pendingSwap.index === idx;
+          el.className = 'slot' + (isSwapSel ? ' selected-swap' : '');
+          el.innerHTML = `<span class="slot-key">${keyLabel}</span>` + (slot
+            ? `<span>${ITEM_DEFS[slot.type].label}</span><span>${slot.count}</span>`
+            : `<span>Empty</span>`);
+          el.onclick = () => handleSlotSwapClick('toolbar', idx);
+          modalHotbarGridEl.appendChild(el);
+        });
+      }
+      renderInventoryUI();
+
+      function toggleInventory(forceState) {
+        inventoryOpen = forceState !== undefined ? forceState : !inventoryOpen;
+        pendingSwap = null;
+        invModalEl.classList.toggle('open', inventoryOpen);
+        if (inventoryOpen) {
+          setFallbackLook(false);
+          if (document.pointerLockElement === renderer.domElement && document.exitPointerLock) {
+            document.exitPointerLock();
+          }
+        }
+        renderInventoryUI();
+      }
+
+      const toastEl = document.getElementById('toast');
+      let toastTimer = 0;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.style.opacity = '1';
+        toastTimer = 1.6;
+      }
+
+      // Global Toggles: Freeze Time (F) & Villager Bend-and-Reach (B)
+      let timeFrozen = false;
+      let villagersBending = false;
+      const freezeBtn = document.getElementById('btn-freeze');
+      const bendBtn = document.getElementById('btn-bend');
+
+      function toggleFreezeTime() {
+        timeFrozen = !timeFrozen;
+        freezeBtn.classList.toggle('active', timeFrozen);
+        showToast(timeFrozen ? 'Time Frozen' : 'Time Unfrozen');
+      }
+
+      function toggleBendVillagers() {
+        villagersBending = !villagersBending;
+        bendBtn.classList.toggle('active', villagersBending);
+        showToast(villagersBending ? 'Villagers bending & reaching' : 'Villagers standing up');
+      }
+
+      // Pointer Lock + Google Sites Embed Edge-Turn & Drag Look Fallback + Full-Tab Popout
+      let yaw = 0, pitch = 0;
+      let velY = 0, onGround = false;
+      const keys = {};
+      let fallbackMouseLook = false;
+      let prevMousePos = null;
+      let edgeTurnVel = { x: 0, y: 0 };
+      const lockBtn = document.getElementById('btn-lock');
+
+      function setFallbackLook(active) {
+        fallbackMouseLook = active;
+        prevMousePos = null;
+        edgeTurnVel = { x: 0, y: 0 };
+        document.body.classList.toggle('cursor-hidden', active || document.pointerLockElement === renderer.domElement);
+        lockBtn.textContent = (active || document.pointerLockElement === renderer.domElement) ? 'Locked (Esc)' : 'Lock Cursor (L)';
+      }
+
+      function enterCursorLock() {
+        if (inventoryOpen) return;
+        renderer.domElement.focus();
+        try {
+          const res = renderer.domElement.requestPointerLock && renderer.domElement.requestPointerLock();
+          if (res && typeof res.then === 'function') {
+            res.then(() => setFallbackLook(false)).catch(() => {
+              setFallbackLook(true);
+              showToast('Embed look active (Esc to exit)');
+            });
+          } else if (document.pointerLockElement !== renderer.domElement) {
+            setFallbackLook(true);
+            showToast('Embed look active (Esc to exit)');
+          }
+        } catch (err) {
+          setFallbackLook(true);
+          showToast('Embed look active (Esc to exit)');
+        }
+      }
+
+      function exitCursorLock() {
+        setFallbackLook(false);
+        if (document.pointerLockElement === renderer.domElement && document.exitPointerLock) {
+          document.exitPointerLock();
+        }
+        showToast('Cursor unlocked');
+      }
+
+      document.addEventListener('pointerlockchange', () => {
+        const locked = document.pointerLockElement === renderer.domElement;
+        document.body.classList.toggle('cursor-hidden', locked || fallbackMouseLook);
+        lockBtn.textContent = (locked || fallbackMouseLook) ? 'Locked (Esc)' : 'Lock Cursor (L)';
+        if (locked) {
+          fallbackMouseLook = false;
+          showToast('Cursor locked (Esc to exit)');
+        }
+      });
+
+      document.addEventListener('pointerlockerror', () => {
+        setFallbackLook(true);
+        showToast('Embed look active (Esc to exit)');
+      });
+
+      document.getElementById('btn-popout').addEventListener('click', () => {
+        const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const blob = new Blob([fullHtml], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank', 'noopener');
+      });
+
+      lockBtn.addEventListener('click', () => {
+        if (document.pointerLockElement === renderer.domElement || fallbackMouseLook) exitCursorLock();
+        else enterCursorLock();
+      });
+
+      window.addEventListener('mousemove', e => {
+        if (inventoryOpen) return;
+        if (document.pointerLockElement === renderer.domElement) {
+          yaw -= e.movementX * 0.0024;
+          pitch = Math.max(-1.45, Math.min(1.45, pitch - e.movementY * 0.0024));
+          return;
+        }
+        if (fallbackMouseLook) {
+          if (prevMousePos !== null) {
+            const dx = e.clientX - prevMousePos.x;
+            const dy = e.clientY - prevMousePos.y;
+            yaw -= dx * 0.0035;
+            pitch = Math.max(-1.45, Math.min(1.45, pitch - dy * 0.0035));
+          }
+          prevMousePos = { x: e.clientX, y: e.clientY };
+
+          const margin = 48;
+          const w = window.innerWidth, h = window.innerHeight;
+          edgeTurnVel.x = e.clientX < margin ? (margin - e.clientX) / margin
+                        : e.clientX > w - margin ? -((e.clientX - (w - margin)) / margin) : 0;
+          edgeTurnVel.y = e.clientY < margin ? (margin - e.clientY) / margin
+                        : e.clientY > h - margin ? -((e.clientY - (h - margin)) / margin) : 0;
+        }
+      });
+
+      const joyZone = document.getElementById('joystick-zone');
+      const joyKnob = document.getElementById('joystick-knob');
+      let joyId = null, joyVec = { x: 0, y: 0 };
+      joyZone.addEventListener('pointerdown', e => { joyId = e.pointerId; updateJoy(e); });
+
+      let lookId = null, lastLook = { x: 0, y: 0 };
+      renderer.domElement.addEventListener('pointerdown', e => {
+        renderer.domElement.focus();
+        if (inventoryOpen) return;
+        if (e.pointerType === 'mouse') {
+          if (document.pointerLockElement !== renderer.domElement && !fallbackMouseLook) {
+            enterCursorLock();
+          }
+          lookId = e.pointerId;
+          lastLook = { x: e.clientX, y: e.clientY };
+          return;
+        }
+        if (e.clientX > window.innerWidth * 0.35) {
+          lookId = e.pointerId;
+          lastLook = { x: e.clientX, y: e.clientY };
+        }
+      });
+
+      window.addEventListener('pointermove', e => {
+        if (e.pointerId === joyId) updateJoy(e);
+        else if (e.pointerId === lookId && !inventoryOpen && document.pointerLockElement !== renderer.domElement) {
+          const dx = e.clientX - lastLook.x;
+          const dy = e.clientY - lastLook.y;
+          lastLook = { x: e.clientX, y: e.clientY };
+          yaw -= dx * 0.0055;
+          pitch = Math.max(-1.45, Math.min(1.45, pitch - dy * 0.0055));
+        }
+      });
+
+      function updateJoy(e) {
+        const r = joyZone.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        let dx = e.clientX - cx, dy = e.clientY - cy;
+        const maxR = r.width * 0.42;
+        const len = Math.hypot(dx, dy);
+        if (len > maxR) { dx = dx / len * maxR; dy = dy / len * maxR; }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        joyVec = { x: dx / maxR, y: dy / maxR };
+      }
+
+      window.addEventListener('pointerup', e => {
+        if (e.pointerId === joyId) { joyId = null; joyVec = { x: 0, y: 0 }; joyKnob.style.transform = 'translate(0,0)'; }
+        if (e.pointerId === lookId) lookId = null;
+      });
+
+      // Raycasting & Actions
+      const raycaster = new THREE.Raycaster();
+      function raycastCenter(dist = 6) {
+        raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+        raycaster.far = dist;
+        return raycaster.intersectObjects(scene.children, true);
+      }
+
+      function breakBlock() {
+        const hits = raycastCenter(6).filter(h => h.object.userData.blockKey);
+        if (!hits.length) return;
+        const { x, y, z, type } = hits[0].object.userData;
+        setBlock(x, y, z, null);
+        if (ITEM_DEFS[type]) addItemToStorage(type, 1);
+      }
+
+      function placeOrEat() {
+        const slot = toolbarSlots[selectedToolbarIdx];
+        if (!slot || slot.count <= 0) return;
+
+        if (slot.type === 'food') {
+          slot.count--;
+          if (slot.count <= 0) toolbarSlots[selectedToolbarIdx] = null;
+          hunger = Math.min(20, hunger + 6);
+          renderInventoryUI();
+          showToast('Ate Brown Bar (+6 Hunger)');
+          return;
+        }
+
+        const hits = raycastCenter(6).filter(h => h.object.userData.blockKey);
+        if (!hits.length) return;
+        const h = hits[0];
+        const p = h.object.userData;
+        const n = h.face.normal;
+        const tx = p.x + n.x, ty = p.y + n.y, tz = p.z + n.z;
+        if (Math.hypot(tx - playerRig.position.x, tz - playerRig.position.z) < 0.75 && Math.abs(ty - playerRig.position.y) < 1.2) return;
+
+        setBlock(tx, ty, tz, slot.type);
+        slot.count--;
+        if (slot.count <= 0) toolbarSlots[selectedToolbarIdx] = null;
+        renderInventoryUI();
+      }
+
+      function interactDoor() {
+        const hits = raycastCenter(5);
+        for (const h of hits) {
+          if (h.object.userData.isDoor) {
+            const pivot = h.object.userData.pivot;
+            h.object.userData.open = !h.object.userData.open;
+            pivot.rotation.y = h.object.userData.open ? Math.PI / 2 : 0;
+            return;
+          }
+        }
+      }
+
+      let isHoldingPet = false;
+      let isHoldingMilk = false;
+      let petPhase = 0;
+      let milkStreamCooldown = 0;
+
+      const petBtn = document.getElementById('btn-pet');
+      const milkBtn = document.getElementById('btn-milk');
+
+      function startPetHold() {
+        if (inventoryOpen) return;
+        isHoldingPet = true;
+        petBtn.classList.add('active');
+      }
+      function stopPetHold() {
+        isHoldingPet = false;
+        petBtn.classList.remove('active');
+        for (const m of mobs) m.frozen = false;
+      }
+
+      function startMilkHold() {
+        if (inventoryOpen) return;
+        isHoldingMilk = true;
+        milkBtn.classList.add('active');
+      }
+      function stopMilkHold() {
+        isHoldingMilk = false;
+        milkBtn.classList.remove('active');
+      }
+
+      window.addEventListener('keydown', e => {
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+          e.preventDefault();
+        }
+        keys[e.code] = true;
+
+        if (e.key === '`' || e.key === '~') {
+          e.preventDefault();
+          stopPetHold();
+          stopMilkHold();
+          toggleInventory();
+          return;
+        }
+        if (e.code === 'Escape') {
+          if (inventoryOpen) {
+            toggleInventory(false);
+          } else if (fallbackMouseLook || document.pointerLockElement === renderer.domElement) {
+            exitCursorLock();
+          }
+          return;
+        }
+        if (inventoryOpen) return;
+
+        if (e.code >= 'Digit1' && e.code <= 'Digit9') {
+          selectedToolbarIdx = Number(e.code.replace('Digit', '')) - 1;
+          renderInventoryUI();
+        } else if (e.code === 'Digit0') {
+          selectedToolbarIdx = 9;
+          renderInventoryUI();
+        } else if (e.code === 'KeyP') {
+          startPetHold();
+        } else if (e.code === 'KeyE' && !e.repeat) {
+          placeOrEat();
+        } else if (e.code === 'KeyQ' && !e.repeat) {
+          breakBlock();
+        } else if (e.code === 'KeyM') {
+          startMilkHold();
+        } else if (e.code === 'KeyF' && !e.repeat) {
+          toggleFreezeTime();
+        } else if (e.code === 'KeyB' && !e.repeat) {
+          toggleBendVillagers();
+        } else if (e.code === 'KeyL' && !e.repeat) {
+          enterCursorLock();
+        }
+      });
+
+      window.addEventListener('keyup', e => {
+        keys[e.code] = false;
+        if (e.code === 'KeyP') stopPetHold();
+        if (e.code === 'KeyM') stopMilkHold();
+      });
+
+      document.getElementById('btn-jump').addEventListener('pointerdown', () => {
+        if (onGround) { velY = 7.4; onGround = false; }
+      });
+      document.getElementById('btn-interact').addEventListener('pointerdown', interactDoor);
+      document.getElementById('btn-break').addEventListener('pointerdown', breakBlock);
+      document.getElementById('btn-place').addEventListener('pointerdown', placeOrEat);
+
+      petBtn.addEventListener('pointerdown', e => { e.preventDefault(); startPetHold(); });
+      petBtn.addEventListener('pointerup', stopPetHold);
+      petBtn.addEventListener('pointerleave', stopPetHold);
+      petBtn.addEventListener('pointercancel', stopPetHold);
+
+      milkBtn.addEventListener('pointerdown', e => { e.preventDefault(); startMilkHold(); });
+      milkBtn.addEventListener('pointerup', stopMilkHold);
+      milkBtn.addEventListener('pointerleave', stopMilkHold);
+      milkBtn.addEventListener('pointercancel', stopMilkHold);
+
+      freezeBtn.addEventListener('pointerdown', toggleFreezeTime);
+      bendBtn.addEventListener('pointerdown', toggleBendVillagers);
+
+      let prev = performance.now();
+      let timeOfDay = 0.25;
+      const statusPill = document.getElementById('status-pill');
+      const streamRay = new THREE.Raycaster();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min((now - prev) / 1000, 0.05);
+        prev = now;
+
+        if (fallbackMouseLook && !inventoryOpen) {
+          yaw += edgeTurnVel.x * 2.1 * dt;
+          pitch = Math.max(-1.45, Math.min(1.45, pitch + edgeTurnVel.y * 1.6 * dt));
+        }
+
+        if (!timeFrozen) {
+          timeOfDay = (timeOfDay + dt * 0.012) % 1;
+        }
+        const sunAngle = timeOfDay * Math.PI * 2;
+        sunLight.position.set(Math.cos(sunAngle) * 28, Math.sin(sunAngle) * 28, 12);
+        const dayFactor = Math.max(0.12, Math.sin(sunAngle));
+        sunLight.intensity = dayFactor * 1.4;
+        hemiLight.intensity = 0.25 + dayFactor * 0.75;
+        const skyColor = new THREE.Color().setHSL(0.58, 0.65, 0.08 + dayFactor * 0.52);
+        scene.background = skyColor;
+        scene.fog.color.copy(skyColor);
+
+        if (!inventoryOpen) {
+          const moveForward = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - joyVec.y;
+          const moveRight = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyVec.x;
+          if (keys['Space'] && onGround) { velY = 7.4; onGround = false; }
+
+          const forwardVec = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+          const rightVec = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+          const speed = 5.4;
+          const nextX = playerRig.position.x + (forwardVec.x * moveForward + rightVec.x * moveRight) * speed * dt;
+          const nextZ = playerRig.position.z + (forwardVec.z * moveForward + rightVec.z * moveRight) * speed * dt;
+
+          const feetY = Math.floor(playerRig.position.y - 1.35);
+          if (!isSolid(blocks.get(keyOf(nextX, feetY, playerRig.position.z)))) playerRig.position.x = nextX;
+          if (!isSolid(blocks.get(keyOf(playerRig.position.x, feetY, nextZ)))) playerRig.position.z = nextZ;
+        }
+
+        velY -= 19 * dt;
+        playerRig.position.y += velY * dt;
+        const groundBlockY = Math.floor(playerRig.position.y - 1.55);
+        if (isSolid(blocks.get(keyOf(playerRig.position.x, groundBlockY, playerRig.position.z)))) {
+          playerRig.position.y = groundBlockY + 2.55;
+          velY = 0;
+          onGround = true;
+        }
+
+        const aimHits = raycastCenter(7);
+        let hoveredMob = null;
+        for (const h of aimHits) {
+          if (h.object.userData.mobId !== undefined) {
+            hoveredMob = mobs[h.object.userData.mobId];
+            break;
+          }
+        }
+
+        for (const m of mobs) m.frozen = false;
+        if (isHoldingPet && !inventoryOpen) {
+          if (hoveredMob) hoveredMob.frozen = true;
+          petPhase += dt * 4.2;
+          const armStrokeZ = (Math.sin(petPhase) - 1) * 0.14;
+          thirdArmGroup.position.set(thirdArmBasePos.x, thirdArmBasePos.y, thirdArmBasePos.z + armStrokeZ);
+        } else {
+          petPhase = 0;
+          thirdArmGroup.position.lerp(thirdArmBasePos, Math.min(1, dt * 12));
+        }
+
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+        camera.position.set(0, 0, 0);
+
+        if (isHoldingMilk && !inventoryOpen) {
+          milkStreamCooldown -= dt;
+          while (milkStreamCooldown <= 0) {
+            emitMilkDropFromHandTip();
+            milkStreamCooldown += 0.028;
+          }
+        } else {
+          milkStreamCooldown = 0;
+        }
+
+        for (let i = milkStreams.length - 1; i >= 0; i--) {
+          const drop = milkStreams[i];
+          drop.age += dt;
+          const step = drop.vel.clone().multiplyScalar(dt);
+          const stepDist = step.length();
+          const dir = step.clone().normalize();
+
+          streamRay.set(drop.mesh.position, dir);
+          streamRay.far = stepDist + 0.12;
+          const hits = streamRay.intersectObjects(scene.children, true);
+
+          let hitSomething = false;
+          for (const h of hits) {
+            if (h.object.userData.mobId !== undefined) {
+              const mob = mobs[h.object.userData.mobId];
+              mob.milkTimer = 6;
+              mob.group.traverse(o => {
+                if (o.material) o.material.emissive.setHex(0x888888);
+              });
+              hitSomething = true;
+              break;
+            }
+            if (h.object.userData.blockKey && h.face) {
+              spawnMilkSplat(h.point, h.face.normal);
+              hitSomething = true;
+              break;
+            }
+          }
+
+          if (hitSomething || drop.age > 1.4) {
+            scene.remove(drop.mesh);
+            milkStreams.splice(i, 1);
+            continue;
+          }
+
+          drop.mesh.position.add(step);
+          drop.vel.y -= 9.5 * dt;
+        }
+
+        for (const m of mobs) {
+          const isHovered = hoveredMob === m;
+          const shouldFreeze = timeFrozen || m.frozen || isHovered;
+          if (!shouldFreeze) {
+            m.moveTimer -= dt;
+            if (m.moveTimer <= 0) {
+              m.yaw += (Math.random() - 0.5) * 2.2;
+              m.moveTimer = 1.4 + Math.random() * 2.5;
+            }
+            m.group.rotation.y = m.yaw;
+            m.group.position.x += Math.sin(m.yaw) * 1.1 * dt;
+            m.group.position.z += Math.cos(m.yaw) * 1.1 * dt;
+          }
+          if (m.milkTimer > 0) {
+            m.milkTimer -= dt;
+            if (m.milkTimer <= 0) {
+              m.group.traverse(o => { if (o.material) o.material.emissive.setHex(0x000000); });
+            }
+          }
+        }
+
+        for (const v of villagers) {
+          const targetTorsoPitch = villagersBending ? 1.25 : 0;
+          const targetArmPitch = villagersBending ? -0.35 : 0;
+          v.hipPivot.rotation.x += (targetTorsoPitch - v.hipPivot.rotation.x) * Math.min(1, dt * 10);
+          v.leftArmV.rotation.x += (targetArmPitch - v.leftArmV.rotation.x) * Math.min(1, dt * 10);
+          v.rightArmV.rotation.x += (targetArmPitch - v.rightArmV.rotation.x) * Math.min(1, dt * 10);
+
+          if (timeFrozen || villagersBending) continue;
+
+          v.timer -= dt;
+          if (!v.sitting && v.timer <= 0) {
+            v.sitting = true;
+            v.sitTimer = 5;
+            v.dropSpawned = false;
+            v.group.scale.y = 0.65;
+            v.group.position.y -= 0.35;
+          } else if (v.sitting) {
+            if (!v.dropSpawned) {
+              v.dropSpawned = true;
+              spawnBrownFood(v.group.position);
+            }
+            v.sitTimer -= dt;
+            if (v.sitTimer <= 0) {
+              v.sitting = false;
+              v.timer = 4 + Math.random() * 5;
+              v.group.scale.y = 1;
+              v.group.position.y += 0.35;
+            }
+          } else {
+            v.group.rotation.y = v.yaw;
+            v.group.position.x += Math.sin(v.yaw) * 0.8 * dt;
+            v.group.position.z += Math.cos(v.yaw) * 0.8 * dt;
+          }
+        }
+
+        for (let i = foodDrops.length - 1; i >= 0; i--) {
+          const d = foodDrops[i];
+          d.ttl -= dt;
+          d.mesh.rotation.y += dt * 1.5;
+          if (d.mesh.position.distanceTo(playerRig.position) < 2.2) {
+            addItemToStorage('food', 1);
+            showToast('Picked up Brown Bar');
+            scene.remove(d.mesh);
+            foodDrops.splice(i, 1);
+            continue;
+          }
+          if (d.ttl <= 0) {
+            scene.remove(d.mesh);
+            foodDrops.splice(i, 1);
+          }
+        }
+
+        for (let i = milkSplats.length - 1; i >= 0; i--) {
+          const s = milkSplats[i];
+          s.age += dt;
+          const ratio = Math.max(0, 1 - s.age / s.maxAge);
+          s.mesh.material.opacity = ratio * 0.92;
+          s.mesh.scale.setScalar(0.6 + ratio * 0.4);
+          if (s.age >= s.maxAge) {
+            scene.remove(s.mesh);
+            milkSplats.splice(i, 1);
+          }
+        }
+
+        if (toastTimer > 0) {
+          toastTimer -= dt;
+          if (toastTimer <= 0) toastEl.style.opacity = '0';
+        }
+
+        const phase = dayFactor > 0.35 ? 'Day' : 'Night';
+        const frozenTag = timeFrozen ? ' [FROZEN]' : '';
+        statusPill.textContent = `${phase}${frozenTag} · Hunger ${hunger}`;
+        targetPill.textContent = hoveredMob ? `Aiming at ${hoveredMob.kind}` : 'Ready';
+        renderer.render(scene, camera);
+      }
+      requestAnimationFrame(animate);
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    })();
+  </script>
+</body>
+</html>
