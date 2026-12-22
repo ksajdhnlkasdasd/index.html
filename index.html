@@ -57,7 +57,7 @@
         <button class="pill pill-btn" id="btn-bend">Villager Bend: Off (B)</button>
         <button class="pill pill-btn" id="btn-inv">Backpack</button>
         <div class="pill slider-pill">
-          <span>Pet Speed (I/O):</span>
+          <span>Pet Speed (I/P):</span>
           <input type="range" id="pet-speed-slider" min="0.5" max="5.0" step="0.05" value="1.0" />
           <span id="pet-speed-val">1.0x</span>
         </div>
@@ -107,7 +107,7 @@
       document.head.appendChild(s);
 
       function startGame() {
-        const WORLD_SIZE = 56, HALF = WORLD_SIZE / 2, BOUND = HALF - 2;
+        const WORLD_SIZE = 32, HALF = WORLD_SIZE / 2;
         const BACKTICK = String.fromCharCode(96);
         document.getElementById('btn-inv').textContent = 'Backpack (' + BACKTICK + ')';
 
@@ -209,11 +209,11 @@
         };
 
         const scene = new THREE.Scene();
-        scene.fog = new THREE.FogExp2(0x8ec5fc, 0.014);
+        scene.fog = new THREE.FogExp2(0x8ec5fc, 0.018);
 
-        const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 180);
+        const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 150);
         const playerRig = new THREE.Group();
-        const SPAWN_POS = new THREE.Vector3(0, 4, 14);
+        const SPAWN_POS = new THREE.Vector3(0, 4, 11);
         playerRig.position.copy(SPAWN_POS);
         playerRig.add(camera);
         scene.add(playerRig);
@@ -228,7 +228,7 @@
         const hemiLight = new THREE.HemisphereLight(0xdbeeff, 0x594d3c, 0.95);
         scene.add(hemiLight);
         const sunLight = new THREE.DirectionalLight(0xfff1d0, 1.35);
-        sunLight.position.set(24, 34, 16);
+        sunLight.position.set(18, 28, 12);
         sunLight.castShadow = true;
         scene.add(sunLight);
 
@@ -237,7 +237,7 @@
 
         const torchLights = [];
         function addTorchLight(pos) {
-          if (torchLights.length >= 12) return;
+          if (torchLights.length >= 10) return;
           const light = new THREE.PointLight(0xff9e2c, 3.6, 12, 1.5);
           light.position.copy(pos).add(new THREE.Vector3(0, 0.35, 0));
           scene.add(light);
@@ -300,14 +300,13 @@
         function buildWorld() {
           for (let x = -HALF; x < HALF; x++) {
             for (let z = -HALF; z < HALF; z++) {
-              const isPond = (x < -12 && z > 6) || (x > 14 && z < -10);
+              const isPond = x < -8 && z > 2;
               const h = isPond ? -1 : 0;
               for (let y = -2; y <= h; y++) setBlock(x, y, z, y === h ? (h < 0 ? 'dirt' : 'grass') : 'dirt');
               if (isPond) setBlock(x, 0, z, 'water');
             }
           }
-          const trees = [[-6, 1, -6], [10, 1, -7], [-14, 1, -12], [14, 1, 8], [-18, 1, 16], [18, 1, 17], [-20, 1, -20], [20, 1, -20]];
-          for (const [tx, ty, tz] of trees) {
+          for (const [tx, ty, tz] of [[-5, 1, -5], [9, 1, -6], [-10, 1, -7], [11, 1, 5]]) {
             for (let i = 0; i < 4; i++) setBlock(tx, ty + i, tz, 'log');
             for (let dx = -2; dx <= 2; dx++) {
               for (let dy = 3; dy <= 5; dy++) {
@@ -337,11 +336,11 @@
             setBlock(bx + 2, 2.5, bz + 2, 'torch');
             setBlock(bx + 1, 2.5, bz + 5, 'torch');
           }
-          buildHouse(-2, -6); buildHouse(7, -5); buildHouse(-13, -5);
+          buildHouse(-1, -4);
+          buildHouse(6, -3);
         }
         buildWorld();
-
-        const mobs = [];
+                const mobs = [];
         function createMob(kind, x, z) {
           const group = new THREE.Group();
           if (kind === 'pig') {
@@ -383,9 +382,9 @@
           scene.add(group);
           mobs.push({ kind, group, yaw: Math.random() * Math.PI * 2, moveTimer: 1 + Math.random() * 2, frozen: false, milkTimer: 0 });
         }
-        createMob('pig', 2, 3); createMob('pig', -4, 4); createMob('pig', -12, 12);
-        createMob('cow', 5, 4); createMob('cow', -2, 7); createMob('cow', 12, -12);
-        createMob('sheep', 8, 2); createMob('sheep', -7, -2); createMob('sheep', 14, 14);
+        createMob('pig', 2, 3); createMob('pig', -4, 4);
+        createMob('cow', 5, 4); createMob('cow', -2, 7);
+        createMob('sheep', 8, 2); createMob('sheep', -7, -2);
 
         const villagers = [], foodDrops = [];
         function createFemaleVillager(x, z) {
@@ -412,10 +411,9 @@
           root.traverse(o => { o.userData.villagerIndex = villagers.length; o.castShadow = true; });
           root.position.set(x, 0.5, z);
           scene.add(root);
-          villagers.push({ group: root, hipPivot, leftArmV, rightArmV, yaw: Math.random() * Math.PI * 2, timer: 2 + Math.random() * 3, bendingDrop: false, bendTimer: 0, dropSpawned: false });
+          villagers.push({ group: root, hipPivot, leftArmV, rightArmV, yaw: Math.random() * Math.PI * 2, timer: 2 + Math.random() * 3, sitting: false, sitTimer: 0, dropSpawned: false });
         }
-        createFemaleVillager(-3, 2); createFemaleVillager(3, 1); createFemaleVillager(7, 4);
-        createFemaleVillager(-1, 6); createFemaleVillager(-10, -2); createFemaleVillager(12, 9);
+        createFemaleVillager(-3, 2); createFemaleVillager(3, 1); createFemaleVillager(7, 4); createFemaleVillager(-1, 6);
 
         function spawnBrownFood(pos) {
           const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.28), new THREE.MeshStandardMaterial({ color: 0x6b3e26, roughness: 0.7 }));
@@ -423,6 +421,7 @@
           scene.add(mesh);
           foodDrops.push({ mesh, ttl: 55 });
         }
+
         const milkStreams = [], milkSplats = [];
         const milkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, transparent: true, opacity: 0.92 });
         const streamGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
@@ -583,7 +582,6 @@
           showToast(auto ? 'Fell off the map - Respawned!' : 'Respawned at start');
         }
         document.getElementById('btn-respawn').addEventListener('click', () => respawnPlayer(false));
-
         let yaw = 0, pitch = 0, velY = 0, onGround = false;
         const keys = {};
         let fallbackMouseLook = false, prevMousePos = null, edgeTurnVel = { x: 0, y: 0 };
@@ -781,16 +779,6 @@
         freezeBtn.addEventListener('pointerdown', toggleFreezeTime);
         bendBtn.addEventListener('pointerdown', toggleBendVillagers);
 
-        function keepInsideBounds(entity) {
-          let turned = false;
-          if (entity.group.position.x > BOUND) { entity.group.position.x = BOUND; turned = true; }
-          else if (entity.group.position.x < -BOUND) { entity.group.position.x = -BOUND; turned = true; }
-          if (entity.group.position.z > BOUND) { entity.group.position.z = BOUND; turned = true; }
-          else if (entity.group.position.z < -BOUND) { entity.group.position.z = -BOUND; turned = true; }
-          if (turned) entity.yaw = Math.atan2(-entity.group.position.x, -entity.group.position.z) + (Math.random() - 0.5) * 0.6;
-          entity.group.position.y = 0.5;
-        }
-
         let prev = performance.now(), timeOfDay = 0.22;
         const phasePill = document.getElementById('phase-pill'), foodPill = document.getElementById('food-pill');
         const streamRay = new THREE.Raycaster();
@@ -802,7 +790,7 @@
 
           if (!inventoryOpen) {
             if (keys['KeyI']) setPetSpeed(petSpeedMultiplier - 1.4 * dt);
-            if (keys['KeyO']) setPetSpeed(petSpeedMultiplier + 1.4 * dt);
+            if (keys['KeyP']) setPetSpeed(petSpeedMultiplier + 1.4 * dt);
           }
 
           if (fallbackMouseLook && !inventoryOpen) {
@@ -812,10 +800,10 @@
 
           if (!timeFrozen) timeOfDay = (timeOfDay + dt * 0.01) % 1;
           const sunAngle = timeOfDay * Math.PI * 2;
-          sunLight.position.set(Math.cos(sunAngle) * 32, Math.sin(sunAngle) * 32, 16);
+          sunLight.position.set(Math.cos(sunAngle) * 28, Math.sin(sunAngle) * 28, 12);
           const sunHeight = Math.sin(sunAngle), dayFactor = Math.max(0.18, sunHeight);
-          sunLight.intensity = dayFactor * 0.65;
-          hemiLight.intensity = 0.22 + dayFactor * 0.32;
+          sunLight.intensity = dayFactor * 1.35;
+          hemiLight.intensity = 0.35 + dayFactor * 0.65;
 
           const skyColor = new THREE.Color();
           if (sunHeight > 0.25) { skyColor.setHSL(0.57, 0.72, 0.64); phasePill.textContent = 'Day'; }
@@ -824,7 +812,8 @@
           scene.background = skyColor;
           scene.fog.color.copy(skyColor);
 
-          const eyeOffset = 1.55 * playerHeightScale, feetOffset = 1.35 * playerHeightScale;
+          const eyeOffset = 1.55 * playerHeightScale;
+          const feetOffset = 1.35 * playerHeightScale;
 
           if (!inventoryOpen) {
             const moveF = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - joyVec.y;
@@ -832,7 +821,6 @@
             if (keys['Space'] && onGround) { velY = 7.4; onGround = false; }
             const fVec = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
             const rVec = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-            const nextX = playerRig.position.x + (fVec.x * moveF + rVec.x * moveR) * 5.4 * dt;
             const nextX = playerRig.position.x + (fVec.x * moveF + rVec.x * moveR) * 5.4 * dt;
             const nextZ = playerRig.position.z + (fVec.z * moveF + rVec.z * moveR) * 5.4 * dt;
             const feetY = Math.floor(playerRig.position.y - feetOffset);
@@ -904,7 +892,6 @@
               m.group.rotation.y = m.yaw;
               m.group.position.x += Math.sin(m.yaw) * 1.1 * dt;
               m.group.position.z += Math.cos(m.yaw) * 1.1 * dt;
-              keepInsideBounds(m);
             }
             if (m.milkTimer > 0) {
               m.milkTimer -= dt;
@@ -913,25 +900,22 @@
           }
 
           for (const v of villagers) {
-            const isBending = villagersBending || v.bendingDrop;
-            const tPitch = isBending ? 1.25 : 0;
-            const aPitch = isBending ? -0.35 : 0;
+            const tPitch = villagersBending ? 1.25 : 0;
+            const aPitch = villagersBending ? -0.35 : 0;
             v.hipPivot.rotation.x += (tPitch - v.hipPivot.rotation.x) * Math.min(1, dt * 10);
             v.leftArmV.rotation.x += (aPitch - v.leftArmV.rotation.x) * Math.min(1, dt * 10);
             v.rightArmV.rotation.x += (aPitch - v.rightArmV.rotation.x) * Math.min(1, dt * 10);
             if (timeFrozen || villagersBending) continue;
             v.timer -= dt;
-            if (!v.bendingDrop && v.timer <= 0) {
-              v.bendingDrop = true; v.bendTimer = 4.5; v.dropSpawned = false;
-            } else if (v.bendingDrop) {
-              if (!v.dropSpawned && v.hipPivot.rotation.x > 0.95) { v.dropSpawned = true; spawnBrownFood(v.group.position); }
-              v.bendTimer -= dt;
-              if (v.bendTimer <= 0) { v.bendingDrop = false; v.timer = 4 + Math.random() * 5; }
+            if (!v.sitting && v.timer <= 0) { v.sitting = true; v.sitTimer = 5; v.dropSpawned = false; v.group.scale.y = 0.65; }
+            else if (v.sitting) {
+              if (!v.dropSpawned) { v.dropSpawned = true; spawnBrownFood(v.group.position); }
+              v.sitTimer -= dt;
+              if (v.sitTimer <= 0) { v.sitting = false; v.timer = 4 + Math.random() * 5; v.group.scale.y = 1; }
             } else {
               v.group.rotation.y = v.yaw;
               v.group.position.x += Math.sin(v.yaw) * 0.8 * dt;
               v.group.position.z += Math.cos(v.yaw) * 0.8 * dt;
-              keepInsideBounds(v);
             }
           }
 
@@ -959,6 +943,7 @@
           renderer.render(scene, camera);
         }
         requestAnimationFrame(animate);
+
         window.addEventListener('resize', () => {
           camera.aspect = window.innerWidth / window.innerHeight;
           camera.updateProjectionMatrix();
