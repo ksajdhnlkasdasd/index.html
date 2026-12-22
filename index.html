@@ -14,12 +14,14 @@
     #reticle::before, #reticle::after { content: ""; position: absolute; background: rgba(255,255,255,0.92); box-shadow: 0 0 2px #000; }
     #reticle::before { left: 8px; top: 0; width: 2px; height: 18px; }
     #reticle::after { top: 8px; left: 0; width: 18px; height: 2px; }
-    #top-bar { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; flex-wrap: wrap; }
-    .top-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .pill { background: rgba(24, 30, 42, 0.8); color: #f4f7fb; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid rgba(255,255,255,0.18); }
-    .pill-btn { pointer-events: auto; cursor: pointer; background: rgba(24, 30, 42, 0.86); color: #f4f7fb; }
+    #top-bar { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 6px; pointer-events: none; flex-wrap: wrap; }
+    .top-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .pill { background: rgba(24, 30, 42, 0.82); color: #f4f7fb; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid rgba(255,255,255,0.18); display: flex; align-items: center; gap: 6px; }
+    .pill-btn { pointer-events: auto; cursor: pointer; background: rgba(24, 30, 42, 0.88); color: #f4f7fb; }
     .pill-btn.active-red { background: rgba(190, 58, 68, 0.9); border-color: #ff8fa3; }
     .pill-btn.active-gold { background: rgba(195, 140, 35, 0.9); border-color: #ffd166; }
+    .slider-pill { pointer-events: auto; }
+    .slider-pill input[type="range"] { width: 78px; accent-color: #ffd166; cursor: pointer; touch-action: auto; }
     #hotbar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; background: rgba(18, 22, 32, 0.86); padding: 6px; border-radius: 10px; pointer-events: auto; border: 2px solid rgba(255,255,255,0.22); max-width: 96vw; overflow-x: auto; }
     .slot { width: 52px; height: 52px; border-radius: 6px; background: rgba(255,255,255,0.08); color: #fff; border: 2px solid rgba(255,255,255,0.14); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; cursor: pointer; position: relative; }
     .slot.active { border-color: #ffffff; background: rgba(255,255,255,0.22); }
@@ -41,7 +43,7 @@
     .inv-section-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #9fb0cc; margin: 10px 0 6px; }
     .inv-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; justify-items: center; }
     .inv-grid-10 { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; justify-items: center; }
-    #toast { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.82); color: #fff; padding: 6px 14px; border-radius: 999px; font-size: 12px; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 30; }
+    #toast { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.82); color: #fff; padding: 6px 14px; border-radius: 999px; font-size: 12px; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 30; }
   </style>
 </head>
 <body tabindex="0">
@@ -54,8 +56,19 @@
         <button class="pill pill-btn" id="btn-freeze">Frozen (F): Off</button>
         <button class="pill pill-btn" id="btn-bend">Villager Bend: Off (B)</button>
         <button class="pill pill-btn" id="btn-inv">Backpack</button>
+        <div class="pill slider-pill">
+          <span>Pet Speed (I/P):</span>
+          <input type="range" id="pet-speed-slider" min="0.5" max="5.0" step="0.05" value="1.0" />
+          <span id="pet-speed-val">1.0x</span>
+        </div>
+        <div class="pill slider-pill">
+          <span>Height:</span>
+          <input type="range" id="height-slider" min="0.35" max="1.8" step="0.05" value="1.0" />
+          <span id="height-val">1.0x</span>
+        </div>
       </div>
       <div class="top-group">
+        <button class="pill pill-btn" id="btn-respawn">Respawn</button>
         <button class="pill pill-btn" id="btn-lock">Lock Cursor (L)</button>
       </div>
     </div>
@@ -86,7 +99,7 @@
     </div>
   </div>
   <script>
-    (function () {
+        (function () {
       const s = document.createElement('script');
       s.src = 'https://' + 'cdnjs.cloudflare' + '.com' + '/ajax/libs/three.js/r128/three.min.js';
       s.onload = startGame;
@@ -200,7 +213,8 @@
 
         const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 150);
         const playerRig = new THREE.Group();
-        playerRig.position.set(0, 4, 11);
+        const SPAWN_POS = new THREE.Vector3(0, 4, 11);
+        playerRig.position.copy(SPAWN_POS);
         playerRig.add(camera);
         scene.add(playerRig);
 
@@ -541,6 +555,33 @@
           showToast(villagersBending ? 'Villagers bending & reaching' : 'Villagers standing up');
         }
 
+        let petSpeedMultiplier = 1.0, playerHeightScale = 1.0;
+        const petSpeedSlider = document.getElementById('pet-speed-slider');
+        const petSpeedVal = document.getElementById('pet-speed-val');
+        const heightSlider = document.getElementById('height-slider');
+        const heightVal = document.getElementById('height-val');
+
+        function setPetSpeed(val) {
+          petSpeedMultiplier = Math.max(0.5, Math.min(5.0, val));
+          petSpeedSlider.value = petSpeedMultiplier.toFixed(2);
+          petSpeedVal.textContent = petSpeedMultiplier.toFixed(1) + 'x';
+        }
+        petSpeedSlider.addEventListener('input', () => setPetSpeed(parseFloat(petSpeedSlider.value)));
+
+        function setPlayerHeight(val) {
+          playerHeightScale = Math.max(0.35, Math.min(1.8, val));
+          heightSlider.value = playerHeightScale.toFixed(2);
+          heightVal.textContent = playerHeightScale.toFixed(2) + 'x';
+        }
+        heightSlider.addEventListener('input', () => setPlayerHeight(parseFloat(heightSlider.value)));
+
+        function respawnPlayer(auto) {
+          playerRig.position.copy(SPAWN_POS);
+          velY = 0;
+          onGround = false;
+          showToast(auto ? 'Fell off the map - Respawned!' : 'Respawned at start');
+        }
+        document.getElementById('btn-respawn').addEventListener('click', () => respawnPlayer(false));
         let yaw = 0, pitch = 0, velY = 0, onGround = false;
         const keys = {};
         let fallbackMouseLook = false, prevMousePos = null, edgeTurnVel = { x: 0, y: 0 };
@@ -747,6 +788,11 @@
           const dt = Math.min((now - prev) / 1000, 0.05);
           prev = now;
 
+          if (!inventoryOpen) {
+            if (keys['KeyI']) setPetSpeed(petSpeedMultiplier - 1.4 * dt);
+            if (keys['KeyP']) setPetSpeed(petSpeedMultiplier + 1.4 * dt);
+          }
+
           if (fallbackMouseLook && !inventoryOpen) {
             yaw += edgeTurnVel.x * 2.1 * dt;
             pitch = Math.max(-1.45, Math.min(1.45, pitch + edgeTurnVel.y * 1.6 * dt));
@@ -766,6 +812,9 @@
           scene.background = skyColor;
           scene.fog.color.copy(skyColor);
 
+          const eyeOffset = 1.55 * playerHeightScale;
+          const feetOffset = 1.35 * playerHeightScale;
+
           if (!inventoryOpen) {
             const moveF = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - joyVec.y;
             const moveR = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyVec.x;
@@ -774,17 +823,21 @@
             const rVec = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
             const nextX = playerRig.position.x + (fVec.x * moveF + rVec.x * moveR) * 5.4 * dt;
             const nextZ = playerRig.position.z + (fVec.z * moveF + rVec.z * moveR) * 5.4 * dt;
-            const feetY = Math.floor(playerRig.position.y - 1.35);
+            const feetY = Math.floor(playerRig.position.y - feetOffset);
             if (!isSolid(blocks.get(keyOf(nextX, feetY, playerRig.position.z)))) playerRig.position.x = nextX;
             if (!isSolid(blocks.get(keyOf(playerRig.position.x, feetY, nextZ)))) playerRig.position.z = nextZ;
           }
 
           velY -= 19 * dt;
           playerRig.position.y += velY * dt;
-          const groundY = Math.floor(playerRig.position.y - 1.55);
+          const groundY = Math.floor(playerRig.position.y - eyeOffset);
           if (isSolid(blocks.get(keyOf(playerRig.position.x, groundY, playerRig.position.z)))) {
-            playerRig.position.y = groundY + 2.55; velY = 0; onGround = true;
+            playerRig.position.y = groundY + 1.0 + eyeOffset;
+            velY = 0;
+            onGround = true;
           }
+
+          if (playerRig.position.y < -12) respawnPlayer(true);
 
           let hoveredMob = null;
           for (const h of raycastCenter(7)) {
@@ -794,7 +847,7 @@
           for (const m of mobs) m.frozen = false;
           if (isHoldingPet && !inventoryOpen) {
             if (hoveredMob) hoveredMob.frozen = true;
-            petPhase += dt * 4.2;
+            petPhase += dt * 4.2 * petSpeedMultiplier;
             thirdArmGroup.position.set(thirdArmBasePos.x, thirdArmBasePos.y, thirdArmBasePos.z + (Math.sin(petPhase) - 1) * 0.14);
           } else {
             petPhase = 0;
