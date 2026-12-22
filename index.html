@@ -221,7 +221,7 @@
         sunLight.castShadow = true;
         scene.add(sunLight);
 
-        const keyOf = (x, y, z) => `\${Math.round(x)},Math.round(y),{Math.round(z)}`;
+        const keyOf = (x, y, z) => Math.round(x) + ',' + Math.round(y) + ',' + Math.round(z);
         const isSolid = (type) => type && type !== 'water' && type !== 'torch';
 
         const torchLights = [];
@@ -238,7 +238,6 @@
           if (idx !== -1) { scene.remove(torchLights[idx].light); torchLights.splice(idx, 1); }
         }
 
-        // Single centered skin-tone arm with pink hand, extended behind camera, no held blocks
         const skinMat = new THREE.MeshStandardMaterial({ color: 0xdca583, roughness: 0.75 });
         const pinkHandMat = new THREE.MeshStandardMaterial({ color: 0xe684ae, roughness: 0.65 });
         const thirdArmBasePos = new THREE.Vector3(0, -0.5, -0.4);
@@ -478,7 +477,10 @@
         function renderSlotElement(slot, keyLabel, isActive, isSwapSel) {
           const el = document.createElement('div');
           el.className = 'slot' + (isActive ? ' active' : '') + (isSwapSel ? ' selected-swap' : '');
-          const keyHtml = keyLabel ? `<span class="slot-key">\({keyLabel}</span>` : ''; el.innerHTML = slot ? `\){keyHtml}<img class="slot-icon" src="\${ITEM_DEFS[slot.type].icon}" alt="" /><span class="slot-count">\({slot.count}</span>` : `\){keyHtml}`;
+          const keyHtml = keyLabel ? '<span class="slot-key">' + keyLabel + '</span>' : '';
+          el.innerHTML = slot
+            ? keyHtml + '<img class="slot-icon" src="' + ITEM_DEFS[slot.type].icon + '" alt="" /><span class="slot-count">' + slot.count + '</span>'
+            : keyHtml;
           return el;
         }
 
@@ -487,7 +489,8 @@
           heldPill.textContent = activeSlot ? ITEM_DEFS[activeSlot.type].label : 'Empty';
           hotbarEl.innerHTML = '';
           toolbarSlots.forEach((slot, idx) => {
-            const el = renderSlotElement(slot, idx === 9 ? '0' : String(idx + 1), idx === selectedToolbarIdx, false);
+            const label = idx === 9 ? '0' : String(idx + 1);
+            const el = renderSlotElement(slot, label, idx === selectedToolbarIdx, false);
             el.onclick = () => { selectedToolbarIdx = idx; renderInventoryUI(); };
             hotbarEl.appendChild(el);
           });
@@ -500,8 +503,9 @@
           });
           modalHotbarGridEl.innerHTML = '';
           toolbarSlots.forEach((slot, idx) => {
+            const label = idx === 9 ? '0' : String(idx + 1);
             const isSel = pendingSwap && pendingSwap.area === 'toolbar' && pendingSwap.index === idx;
-            const el = renderSlotElement(slot, idx === 9 ? '0' : String(idx + 1), false, isSel);
+            const el = renderSlotElement(slot, label, false, isSel);
             el.onclick = () => handleSlotSwapClick('toolbar', idx);
             modalHotbarGridEl.appendChild(el);
           });
@@ -638,7 +642,7 @@
           let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
           const maxR = r.width * 0.42, len = Math.hypot(dx, dy);
           if (len > maxR) { dx = dx / len * maxR; dy = dy / len * maxR; }
-          joyKnob.style.transform = `translate(dxpx, {dy}px)`;
+          joyKnob.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
           joyVec = { x: dx / maxR, y: dy / maxR };
         }
 
@@ -847,9 +851,8 @@
           }
 
           for (const v of villagers) {
-            const tPitch = villagersBending
             const tPitch = villagersBending ? 1.25 : 0;
-            const aPitch = villagersBending ? -0.35 : 0;
+                        const aPitch = villagersBending ? -0.35 : 0;
             v.hipPivot.rotation.x += (tPitch - v.hipPivot.rotation.x) * Math.min(1, dt * 10);
             v.leftArmV.rotation.x += (aPitch - v.leftArmV.rotation.x) * Math.min(1, dt * 10);
             v.rightArmV.rotation.x += (aPitch - v.rightArmV.rotation.x) * Math.min(1, dt * 10);
@@ -912,7 +915,7 @@
             if (toastTimer <= 0) toastEl.style.opacity = '0';
           }
 
-          foodPill.textContent = `Food ${hunger}/20`;
+          foodPill.textContent = 'Food ' + hunger + '/20';
           renderer.render(scene, camera);
         }
         requestAnimationFrame(animate);
